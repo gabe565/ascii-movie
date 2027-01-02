@@ -30,7 +30,7 @@ func InitLog(w io.Writer, level slogx.Level, format slogx.Format) {
 		}
 
 		slog.SetDefault(slog.New(
-			tint.NewHandler(w, &tint.Options{
+			tint.NewTextHandler(w, &tint.Options{
 				Level:      slog.Level(level),
 				TimeFormat: time.DateTime,
 				NoColor:    !color,
