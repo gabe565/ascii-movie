@@ -6,18 +6,20 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"gabe565.com/ascii-movie/internal/movie"
-	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	zone "github.com/lrstanley/bubblezone"
+	"github.com/charmbracelet/colorprofile"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 func NewPlayer(m *movie.Movie, opts ...Option) *Player {
 	playCtx, playCancel := context.WithCancel(context.Background())
 	player := &Player{
-		renderer:       lipgloss.DefaultRenderer(),
+		profile:        colorprofile.TrueColor,
+		isDark:         true,
 		movie:          m,
 		log:            slog.Default(),
 		start:          time.Now(),
@@ -28,6 +30,8 @@ func NewPlayer(m *movie.Movie, opts ...Option) *Player {
 		playCtx:        playCtx,
 		playCancel:     playCancel,
 		keymap:         newKeymap(),
+		altScreen:      true,
+		mouseEnabled:   true,
 	}
 	player.buttonsCache = NewCache(player.ButtonsView)
 	player.helpCache = NewCache(player.HelpView)
@@ -36,29 +40,35 @@ func NewPlayer(m *movie.Movie, opts ...Option) *Player {
 		opt(player)
 	}
 
-	player.styles = NewStyles(m, player.hideControls, player.renderer)
+	player.help = newHelp()
+	player.updateStyles()
 
 	if player.hideControls {
 		player.zone.SetEnabled(false)
-	} else {
-		player.help = newHelp(player.renderer)
 	}
 
 	return player
 }
 
 type Player struct {
-	renderer *lipgloss.Renderer
-	movie    *movie.Movie
-	frame    int
-	log      *slog.Logger
-	start    time.Time
-	zone     *zone.Manager
+	profile       colorprofile.Profile
+	isDark        bool
+	hasBackground bool
+	movie         *movie.Movie
+	frame         int
+	log           *slog.Logger
+	start         time.Time
+	zone          *zone.Manager
 
 	hideControls bool
 	speed        float64
 	playCtx      context.Context
 	playCancel   context.CancelFunc
+
+	altScreen    bool
+	mouseEnabled bool
+	termWidth    int
+	termHeight   int
 
 	selectedButton Button
 	activeButton   Button
@@ -71,7 +81,11 @@ type Player struct {
 }
 
 func (p *Player) Init() tea.Cmd {
-	return tick(p.playCtx, p.movie.Frames[p.frame].Duration, frameTickMsg{})
+	cmd := tick(p.playCtx, p.movie.Frames[p.frame].Duration, frameTickMsg{})
+	if p.hideControls {
+		return cmd
+	}
+	return tea.Batch(cmd, tea.RequestBackgroundColor)
 }
 
 //nolint:gocyclo,ireturn
@@ -112,7 +126,7 @@ func (p *Player) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			duration += p.movie.Frames[p.frame].CalcDuration(speed)
 		}
 		return p, tick(p.playCtx, duration, frameTickMsg{})
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		p.buttonsCache.Invalidate()
 		switch {
 		case key.Matches(msg, p.keymap.quit):
@@ -190,25 +204,12 @@ func (p *Player) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		p.pause()
 		return p, p.play()
-	case tea.MouseMsg:
-		if msg.Action == tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft {
 			return p, nil
 		}
-
-		if p.zone.Get("progress").InBounds(msg) {
-			x, _ := p.zone.Get("progress").Pos(msg)
-			x--
-			if x < 0 {
-				x = 0
-			}
-			p.frame = p.movie.Sections[x]
-			if p.isPlaying() {
-				return p, p.play()
-			}
-		}
-
-		if msg.Action != tea.MouseActionPress {
-			return p, nil
+		if p.seek(msg) && p.isPlaying() {
+			return p, p.play()
 		}
 
 		for _, opt := range ButtonValues() {
@@ -222,22 +223,47 @@ func (p *Player) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.help.ShowAll = !p.help.ShowAll
 			p.helpCache.Invalidate()
 		}
+	case tea.MouseMotionMsg:
+		if msg.Button != tea.MouseLeft {
+			return p, nil
+		}
+		if p.seek(msg) && p.isPlaying() {
+			return p, p.play()
+		}
+	case tea.ColorProfileMsg:
+		p.profile = msg.Profile
+		p.updateStyles()
+	case tea.BackgroundColorMsg:
+		p.isDark = msg.IsDark()
+		p.hasBackground = true
+		p.updateStyles()
 	case tea.WindowSizeMsg:
-		p.styles.MarginX, p.styles.MarginY = "", ""
-		if width := msg.Width/2 - p.movie.Width/2 - 1; width > 0 {
-			p.styles.MarginX = strings.Repeat(" ", width)
-		}
-		if height := msg.Height/2 - lipgloss.Height(p.View())/2; height > 0 {
-			p.styles.MarginY = strings.Repeat("\n", height)
-		}
+		p.termWidth = msg.Width
+		p.termHeight = msg.Height
 	}
 	return p, nil
 }
 
-func (p *Player) View() string {
+func (p *Player) seek(msg tea.MouseMsg) bool {
+	progress := p.zone.Get("progress")
+	if !progress.InBounds(msg) {
+		return false
+	}
+	x, _ := progress.Pos(msg)
+	p.frame = p.movie.Sections[max(x-1, 0)]
+	return true
+}
+
+func (p *Player) updateStyles() {
+	p.styles = NewStyles(p.movie, p.hideControls, p.profile, p.isDark, p.hasBackground)
+	p.help.Styles = newHelpStyles(p.isDark)
+	p.buttonsCache.Invalidate()
+	p.helpCache.Invalidate()
+}
+
+func (p *Player) render() string {
 	parts := make([]string, 0, 5)
 	parts = append(parts,
-		p.styles.MarginY,
 		p.styles.Screen.Render(p.movie.Frames[p.frame].Data),
 	)
 	if !p.hideControls {
@@ -248,11 +274,27 @@ func (p *Player) View() string {
 		)
 	}
 
-	content := lipgloss.JoinHorizontal(lipgloss.Top, p.styles.MarginX,
-		lipgloss.JoinVertical(lipgloss.Center, parts...),
-	)
+	content := lipgloss.JoinVertical(lipgloss.Center, parts...)
 
+	if p.termWidth > 0 && p.termHeight > 0 {
+		if excess := lipgloss.Height(content) - p.termHeight; excess > 0 && p.altScreen {
+			content = strings.SplitN(content, "\n", excess+1)[excess]
+		}
+		left := max(p.termWidth/2-p.movie.Width/2-1, 0)
+		top := max((p.termHeight-lipgloss.Height(content)+1)/2, 0)
+		indent := strings.Repeat(" ", left)
+		content = strings.Repeat("\n", top) + indent + strings.ReplaceAll(content, "\n", "\n"+indent)
+	}
 	return p.zone.Scan(content)
+}
+
+func (p *Player) View() tea.View {
+	v := tea.NewView(p.render())
+	v.AltScreen = p.altScreen
+	if p.mouseEnabled {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
 }
 
 func (p *Player) ButtonsView() string {

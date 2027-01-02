@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"gabe565.com/ascii-movie/internal/progressbar"
-	"github.com/charmbracelet/lipgloss"
 )
 
 func (m *Movie) LoadFile(path string, src io.Reader, speed float64) error {

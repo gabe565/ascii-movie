@@ -1,11 +1,9 @@
 package player
 
 import (
-	"os"
-
+	"charm.land/lipgloss/v2"
 	"gabe565.com/ascii-movie/internal/movie"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 )
 
 type Styles struct {
@@ -14,17 +12,16 @@ type Styles struct {
 	Buttons  lipgloss.Style
 	Active   lipgloss.Style
 	Selected lipgloss.Style
-
-	MarginX, MarginY string
 }
 
-func NewStyles(m *movie.Movie, hideControls bool, renderer *lipgloss.Renderer) Styles {
-	borderColor := lipgloss.AdaptiveColor{Light: "7", Dark: "8"}
-	activeColor := lipgloss.AdaptiveColor{Light: "8", Dark: "12"}
-	buttonsColor := lipgloss.AdaptiveColor{Light: "7", Dark: "8"}
-	selectedColor := lipgloss.AdaptiveColor{Light: "12", Dark: "4"}
+func NewStyles(m *movie.Movie, hideControls bool, profile colorprofile.Profile, isDark, hasBackground bool) Styles {
+	lightDark := lipgloss.LightDark(isDark)
+	borderColor := lightDark(lipgloss.Color("7"), lipgloss.Color("8"))
+	activeColor := lightDark(lipgloss.Color("8"), lipgloss.Color("12"))
+	buttonsColor := lightDark(lipgloss.Color("7"), lipgloss.Color("8"))
+	selectedColor := lightDark(lipgloss.Color("12"), lipgloss.Color("4"))
 
-	screenStyle := renderer.NewStyle().
+	screenStyle := lipgloss.NewStyle().
 		Width(m.Width).
 		Height(m.Height)
 
@@ -36,28 +33,30 @@ func NewStyles(m *movie.Movie, hideControls bool, renderer *lipgloss.Renderer) S
 
 	screenStyle = screenStyle.
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(borderColor)
+		BorderForeground(borderColor).
+		Width(m.Width + 2).
+		Height(m.Height + 2)
 
-	if _, isTTY := renderer.Output().Writer().(*os.File); isTTY {
-		screenStyle = screenStyle.Foreground(lipgloss.AdaptiveColor{Light: "0", Dark: "15"})
+	if hasBackground {
+		screenStyle = screenStyle.Foreground(lightDark(lipgloss.Color("0"), lipgloss.Color("15")))
 	}
 
 	s := Styles{
 		Screen: screenStyle,
 
-		Progress: renderer.NewStyle().
+		Progress: lipgloss.NewStyle().
 			Margin(1, 0).
 			Foreground(borderColor).
 			Border(lipgloss.InnerHalfBlockBorder(), false, true).
 			BorderForeground(borderColor),
 
-		Buttons: renderer.NewStyle().
+		Buttons: lipgloss.NewStyle().
 			Padding(0, 2).
 			MarginBottom(1).
 			Border(lipgloss.InnerHalfBlockBorder()).
 			BorderForeground(buttonsColor).
 			Background(buttonsColor).
-			Foreground(lipgloss.AdaptiveColor{Light: "15", Dark: "7"}),
+			Foreground(lightDark(lipgloss.Color("15"), lipgloss.Color("7"))),
 	}
 
 	s.Active = s.Buttons.
@@ -71,7 +70,7 @@ func NewStyles(m *movie.Movie, hideControls bool, renderer *lipgloss.Renderer) S
 		Foreground(lipgloss.Color("15")).
 		Bold(true)
 
-	if renderer.ColorProfile() == termenv.Ascii {
+	if profile <= colorprofile.ASCII {
 		s.Buttons = s.Buttons.
 			Padding(0, 2).
 			Margin(1).

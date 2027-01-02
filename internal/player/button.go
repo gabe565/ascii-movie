@@ -1,8 +1,6 @@
 package player
 
-import (
-	tea "github.com/charmbracelet/bubbletea"
-)
+import tea "charm.land/bubbletea/v2"
 
 //go:generate go tool enumer -type Button -linecomment -output button_string.go
 

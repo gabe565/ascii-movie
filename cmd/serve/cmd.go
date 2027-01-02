@@ -12,8 +12,6 @@ import (
 	"gabe565.com/ascii-movie/internal/movie"
 	"gabe565.com/ascii-movie/internal/server"
 	"gabe565.com/utils/cobrax"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 )
@@ -58,8 +56,6 @@ func run(cmd *cobra.Command, args []string) error {
 	if len(args) > 0 {
 		path = args[0]
 	}
-
-	lipgloss.SetColorProfile(termenv.ANSI256)
 
 	m, err := movie.Load(path, conf.Speed)
 	if err != nil {

@@ -10,9 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"gabe565.com/ascii-movie/internal/util"
 	"gabe565.com/utils/slogx"
-	"github.com/muesli/termenv"
 )
 
 type WindowSize struct {
@@ -23,7 +21,7 @@ func (w WindowSize) String() string {
 	return fmt.Sprintf("%dx%d", w.Width, w.Height)
 }
 
-func Proxy(conn net.Conn) (io.ReadCloser, termenv.Profile, <-chan WindowSize, <-chan error) {
+func Proxy(conn net.Conn) (io.ReadCloser, string, <-chan WindowSize, <-chan error) {
 	pr, pw := io.Pipe()
 	termCh := make(chan string, 1)
 	sizeCh := make(chan WindowSize, 1)
@@ -40,14 +38,13 @@ func Proxy(conn net.Conn) (io.ReadCloser, termenv.Profile, <-chan WindowSize, <-
 		errCh <- proxy(conn, pw, termCh, sizeCh)
 	}()
 
-	profile := termenv.Profile(-1)
+	var term string
 	select {
-	case term := <-termCh:
-		profile = util.Profile(term)
+	case term = <-termCh:
 	case <-time.After(time.Second):
 	}
 
-	return pr, profile, sizeCh, errCh
+	return pr, term, sizeCh, errCh
 }
 
 //nolint:gocyclo

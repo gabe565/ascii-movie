@@ -3,7 +3,7 @@ package player
 import (
 	"strconv"
 
-	"github.com/charmbracelet/bubbles/key"
+	"charm.land/bubbles/v2/key"
 )
 
 func newKeymap() keymap {
@@ -40,11 +40,11 @@ func newKeymap() keymap {
 			key.WithHelp("G/end", "go to end"),
 		),
 		choose: key.NewBinding(
-			key.WithKeys(" ", "enter"),
+			key.WithKeys("space", "enter"),
 			key.WithHelp("enter", "select"),
 		),
 		chooseFull: key.NewBinding(
-			key.WithKeys(" ", "enter"),
+			key.WithKeys("space", "enter"),
 			key.WithHelp("enter", "select"),
 		),
 		jumps: jumps,

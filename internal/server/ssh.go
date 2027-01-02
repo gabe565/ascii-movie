@@ -4,19 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/ssh"
+	"charm.land/wish/v2"
+	"charm.land/wish/v2/bubbletea"
 	"gabe565.com/ascii-movie/internal/config"
 	"gabe565.com/ascii-movie/internal/movie"
 	"gabe565.com/ascii-movie/internal/player"
-	"gabe565.com/ascii-movie/internal/util"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/ssh"
-	"github.com/charmbracelet/wish"
-	"github.com/charmbracelet/wish/bubbletea"
-	"github.com/muesli/termenv"
 	gossh "golang.org/x/crypto/ssh"
 	"golang.org/x/sync/errgroup"
 )
@@ -44,7 +43,7 @@ func (s *SSHServer) Listen(ctx context.Context, m *movie.Movie) error {
 		wish.WithIdleTimeout(s.conf.IdleTimeout),
 		wish.WithMaxTimeout(s.conf.MaxTimeout),
 		wish.WithMiddleware(
-			bubbletea.Middleware(s.Handler(m)),
+			bubbletea.MiddlewareWithProgramHandler(s.Handler(m)),
 			s.TrackStream,
 		),
 	}
@@ -108,36 +107,43 @@ func (s *SSHServer) Listen(ctx context.Context, m *movie.Movie) error {
 	return group.Wait()
 }
 
-func (s *SSHServer) Handler(m *movie.Movie) bubbletea.Handler {
-	return func(session ssh.Session) (tea.Model, []tea.ProgramOption) {
+func (s *SSHServer) Handler(m *movie.Movie) bubbletea.ProgramHandler {
+	return func(session ssh.Session) *tea.Program {
 		remoteIP := RemoteIP(session.RemoteAddr())
 		logger := s.Log.With(
 			"remoteIP", remoteIP,
 			"user", session.User(),
 		)
 
-		renderer := bubbletea.MakeRenderer(session)
-		if renderer.ColorProfile() == termenv.Ascii {
-			if pty, _, ok := session.Pty(); ok {
-				renderer.SetColorProfile(util.Profile(pty.Term))
-			}
-		}
-
 		p := player.NewPlayer(m,
 			player.WithLogger(logger),
-			player.WithRenderer(renderer),
 			player.WithHideControls(s.conf.NoControls),
 		)
 		go func() {
 			<-session.Context().Done()
 			p.Close()
 		}()
-		return p, []tea.ProgramOption{
+		pty, _, _ := session.Pty()
+		width, height := clampSize(pty.Window.Width, pty.Window.Height)
+		return tea.NewProgram(p, append(bubbletea.MakeOptions(session),
+			tea.WithOutput(sshWriter{session}),
 			tea.WithFPS(30),
-			tea.WithAltScreen(),
-			tea.WithMouseCellMotion(),
-		}
+			tea.WithWindowSize(width, height),
+			tea.WithFilter(filterMsg),
+		)...)
 	}
+}
+
+type sshWriter struct {
+	io.Writer
+}
+
+func (w sshWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	if errors.Is(err, io.EOF) {
+		return len(p), nil
+	}
+	return n, err
 }
 
 func (s *SSHServer) TrackStream(handler ssh.Handler) ssh.Handler {

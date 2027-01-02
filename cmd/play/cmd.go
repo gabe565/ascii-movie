@@ -1,12 +1,12 @@
 package play
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"gabe565.com/ascii-movie/internal/config"
 	"gabe565.com/ascii-movie/internal/movie"
 	"gabe565.com/ascii-movie/internal/player"
 	"gabe565.com/utils/cobrax"
 	"gabe565.com/utils/slogx"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 )
 
@@ -53,10 +53,7 @@ func run(cmd *cobra.Command, args []string) error {
 	p := player.NewPlayer(&m, player.WithHideControls(conf.NoControls))
 	defer p.Close()
 
-	program := tea.NewProgram(p,
-		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
-	)
+	program := tea.NewProgram(p, tea.WithWindowSize(m.Width+2, m.Height+10))
 	if _, err := program.Run(); err != nil {
 		return err
 	}

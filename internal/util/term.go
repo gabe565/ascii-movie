@@ -3,14 +3,14 @@ package util
 import (
 	"strings"
 
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 )
 
-func Profile(term string) termenv.Profile {
+func Profile(term string) colorprofile.Profile {
 	term = strings.ToLower(term)
 	switch {
 	case strings.Contains(term, "256color"):
-		return termenv.ANSI256
+		return colorprofile.ANSI256
 	case term == "",
 		strings.Contains(term, "color"),
 		strings.Contains(term, "xterm"),
@@ -19,8 +19,8 @@ func Profile(term string) termenv.Profile {
 		strings.Contains(term, "screen"),
 		strings.Contains(term, "cygwin"),
 		strings.Contains(term, "rxvt"):
-		return termenv.ANSI
+		return colorprofile.ANSI
 	default:
-		return termenv.Ascii
+		return colorprofile.Ascii
 	}
 }
