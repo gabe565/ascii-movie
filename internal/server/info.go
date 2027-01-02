@@ -17,6 +17,11 @@ type Stream struct {
 	Connected time.Time `json:"connected"`
 }
 
+const (
+	metricsNamespace = "ascii_movie"
+	labelServer      = "server"
+)
+
 func NewInfo(conf *config.Config) *Info {
 	return &Info{
 		conf:       &conf.Server,
@@ -25,30 +30,30 @@ func NewInfo(conf *config.Config) *Info {
 
 		activeConnections: promauto.NewGaugeVec(
 			prometheus.GaugeOpts{
-				Namespace: "ascii_movie",
+				Namespace: metricsNamespace,
 				Name:      "connections_active",
 				Help:      "Count of active connections",
 			},
-			[]string{"server"},
+			[]string{labelServer},
 		),
 		totalConnections: promauto.NewCounterVec(
 			prometheus.CounterOpts{
-				Namespace: "ascii_movie",
+				Namespace: metricsNamespace,
 				Name:      "connections_total",
 				Help:      "Total connections",
 			},
-			[]string{"server"},
+			[]string{labelServer},
 		),
 		rateLimitedConnections: promauto.NewCounterVec(
 			prometheus.CounterOpts{
-				Namespace: "ascii_movie",
+				Namespace: metricsNamespace,
 				Name:      "rate_limited_connections_total",
 				Help:      "Total number of rate limited connections",
 			},
-			[]string{"server"},
+			[]string{labelServer},
 		),
 		connectionDuration: promauto.NewHistogramVec(prometheus.HistogramOpts{
-			Namespace: "ascii_movie",
+			Namespace: metricsNamespace,
 			Name:      "connection_duration_seconds",
 			Help:      "Connection duration in seconds",
 			Buckets: []float64{
@@ -64,7 +69,7 @@ func NewInfo(conf *config.Config) *Info {
 				15 * time.Minute.Seconds(),
 				18 * time.Minute.Seconds(),
 			},
-		}, []string{"server"}),
+		}, []string{labelServer}),
 	}
 }
 
@@ -91,7 +96,7 @@ func (s *Info) StreamConnect(server, remoteIP string) (uint, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	prometheusLabels := prometheus.Labels{"server": server}
+	prometheusLabels := prometheus.Labels{labelServer: server}
 
 	if s.conf.ConcurrentStreams != 0 && s.concurrent[remoteIP]+1 > s.conf.ConcurrentStreams {
 		s.rateLimitedConnections.With(prometheusLabels).Inc()
@@ -123,7 +128,7 @@ func (s *Info) StreamDisconnect(id uint) {
 		return
 	}
 
-	prometheusLabels := prometheus.Labels{"server": stream.Server}
+	prometheusLabels := prometheus.Labels{labelServer: stream.Server}
 
 	s.connectionDuration.With(prometheusLabels).
 		Observe(time.Since(stream.Connected).Seconds())

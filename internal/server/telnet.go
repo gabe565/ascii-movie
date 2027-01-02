@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"time"
@@ -137,7 +138,10 @@ func (s *TelnetServer) Handler(ctx context.Context, conn net.Conn, m *movie.Movi
 			case <-ctx.Done():
 				program.Quit()
 				return
-			case <-errCh:
+			case err := <-errCh:
+				if err != nil && !errors.Is(err, io.EOF) {
+					logger.Debug("Telnet proxy stopped", "error", err)
+				}
 				cancel()
 			case info := <-sizeCh:
 				program.Send(tea.WindowSizeMsg{

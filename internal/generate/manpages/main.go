@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -69,17 +68,25 @@ func run(version, dateParam string) error {
 		return fmt.Errorf("failed to generate manpages: %w", err)
 	}
 
-	if err := filepath.WalkDir("manpages", func(path string, d fs.DirEntry, err error) error {
+	root, err := os.OpenRoot("manpages")
+	if err != nil {
+		return fmt.Errorf("open manpages: %w", err)
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+
+	if err := fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 
-		in, err := os.Open(path)
+		in, err := root.Open(path)
 		if err != nil {
 			return fmt.Errorf("open input: %w", err)
 		}
 
-		out, err := os.Create(path + ".gz")
+		out, err := root.Create(path + ".gz")
 		if err != nil {
 			return fmt.Errorf("create output: %w", err)
 		}
@@ -92,7 +99,7 @@ func run(version, dateParam string) error {
 		if err := in.Close(); err != nil {
 			return fmt.Errorf("close input: %w", err)
 		}
-		if err := os.Remove(path); err != nil {
+		if err := root.Remove(path); err != nil {
 			return fmt.Errorf("remove input: %w", err)
 		}
 
