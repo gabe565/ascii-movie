@@ -77,9 +77,9 @@ homebrew_casks:
       fish: completions/ascii-movie.fish
     hooks:
       post:
-        install: |
-          if OS.mac? && system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ascii-movie"]
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ascii-movie"], must_succeed: false
           end
 dockers_v2:
   - dockerfile: goreleaser.Dockerfile
