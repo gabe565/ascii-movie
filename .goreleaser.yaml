@@ -61,25 +61,26 @@ changelog:
       regexp: "\\(deps\\):"
     - title: Others
       order: 998
-brews:
+homebrew_casks:
   - homepage: https://github.com/gabe565/ascii-movie
     description: Star Wars SSH + Telnet server written in Go
-    license: GPL-3.0
     repository:
       owner: gabe565
       name: homebrew-tap
-    directory: Formula
-    install: |
-      bin.install "{{ .ProjectName }}"
-      man1.install "manpages/{{ .ProjectName }}.1.gz"
-      man1.install "manpages/{{ .ProjectName }}-get.1.gz"
-      man1.install "manpages/{{ .ProjectName }}-get-stream.1.gz"
-      man1.install "manpages/{{ .ProjectName }}-ls.1.gz"
-      man1.install "manpages/{{ .ProjectName }}-play.1.gz"
-      man1.install "manpages/{{ .ProjectName }}-serve.1.gz"
-      bash_completion.install "completions/{{ .ProjectName }}.bash" => "{{ .ProjectName }}"
-      zsh_completion.install "completions/{{ .ProjectName }}.zsh" => "_{{ .ProjectName }}"
-      fish_completion.install "completions/{{ .ProjectName }}.fish"
+    binaries:
+      - ascii-movie
+    manpages:
+      - manpages/*
+    completions:
+      bash: completions/ascii-movie.bash
+      zsh: completions/ascii-movie.zsh
+      fish: completions/ascii-movie.fish
+    hooks:
+      post:
+        install: |
+          if OS.mac? && system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ascii-movie"]
+          end
 dockers_v2:
   - dockerfile: goreleaser.Dockerfile
     images:
